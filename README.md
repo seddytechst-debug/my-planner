@@ -12,6 +12,8 @@ A fast, no-install planner for projects, today, tomorrow, the week and the month
 - **Motivation**: a quote in the header that changes every 18 seconds, or tap **New quote**.
 - **Drag to move**: drag any task to Tomorrow, a week column or a calendar day. A bar of the next seven days appears at the bottom while you drag. On iPhone, press and hold a task first.
 - **Repeating tasks**: every day, every weekday, every week on chosen days, every 2 weeks or every month, with an optional end date. Edit or delete one occurrence, or this and all later ones.
+- **Keeps getting pushed back**: every time you move an unfinished task to a later day, it counts. After 3 moves the task is flagged on Today with three choices: do it today, give it a firm date, or delete it.
+- **Weekly review**: the Review tab shows what you got done (and how that compares with the week before), what's left over (move it all to next week in one tap), each repeating task's week and streak, next week's three focus goals and a note. On Sunday, and on Monday if you missed it, Today reminds you to do it.
 - **Week plan**: seven day columns with progress bars (a single list on a phone).
 - **Projects**: 3D tilting cards showing progress, a due countdown and the next task.
 - **Calendar**: a month view with colour-coded tasks. Tap a day to see and add to its agenda.
