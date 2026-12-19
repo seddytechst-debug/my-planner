@@ -1,7 +1,7 @@
 // Offline support. The page is fetched fresh when the network answers within 2.5 s,
 // otherwise the cached copy opens straight away (fast launches on weak signal).
 // Bump CACHE whenever icons or manifest.json change, so installed phones pick them up.
-const CACHE = 'planner-v2';
+const CACHE = 'planner-v3';
 const CORE = ['./', './index.html', './manifest.json', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
