@@ -22,9 +22,9 @@ A fast, no-install planner for projects, today, tomorrow, the week and the month
 ## Your data
 Tasks are saved in the browser on each device (localStorage), so the planner works offline.
 
-**Sync (optional):** tap **Sync off** next to the greeting and sign in with your email and the 6-digit code you're sent. Do the same on each device and they all show the same tasks. Data is stored in your own Supabase project, and each account can only read its own rows. For each task, the most recent change wins. Edits made offline sync when you're back online. Signing out keeps the tasks on that device.
+**Sync (optional):** tap **Sync off** next to the greeting. The first time, enter your email and a new password and choose **Create account**. On your other devices, **Sign in** with the same details, and they all show the same tasks. Data is stored in your own Supabase project, and each account can only read its own rows. For each task, the most recent change wins. Edits made offline sync when you're back online. Signing out keeps the tasks on that device.
 
-Setup, once: run `supabase-setup.sql` in the Supabase SQL Editor, and add `{{ .Token }}` to the **Magic link or OTP** and **Confirm sign up** email templates.
+Setup, once: run `supabase-setup.sql` in the Supabase SQL Editor, and turn off **Confirm email** (Authentication > Sign In / Providers > Email). Once your devices are signed in, turn off **Allow new users to sign up** so nobody else can make an account in your project.
 
 **Download backup** and **Restore backup** still work. If you delete the home-screen icon on iPhone, the data saved on that phone goes with it, so sync or back up first.
 

@@ -506,11 +506,12 @@ footer{color:var(--mute);font-size:13px;padding:18px 0 calc(40px + env(safe-area
 <dialog id="syncDlg"><form method="dialog" id="syncForm">
   <h2>Sync your devices</h2>
   <div id="syncOut" style="display:grid;gap:12px">
-    <p class="muted">Sign in with the same email on your phone and your laptop. Both will then show the same tasks, and changes sync within seconds.</p>
-    <label>Email<input class="f" type="email" id="syEmail" autocomplete="email" required></label>
-    <div id="syCodeWrap" hidden style="display:grid;gap:8px"><label>Code from the email<input class="f" id="syCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6-digit code"></label><button type="button" class="linkbtn" id="syRestart">Send a new code or use another email</button></div>
+    <p class="muted">Use the same email and password on your phone and your laptop. Both will then show the same tasks, and changes sync within seconds.</p>
+    <label>Email<input class="f" type="email" id="syEmail" autocomplete="username" required></label>
+    <label>Password<input class="f" type="password" id="syPass" autocomplete="current-password" minlength="8" required></label>
     <p class="sy-msg" id="syMsg" role="status"></p>
-    <div class="row"><span class="sp"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn pri" id="syGo" type="submit">Send code</button></div>
+    <div class="row" style="flex-wrap:wrap"><button type="button" class="btn" id="syCreate">Create account</button><span class="sp"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn pri" id="syGo" type="submit">Sign in</button></div>
+    <p class="muted" style="font-size:13px">First time? Type your email and a new password (8+ characters), then choose Create account. On your other devices, use Sign in.</p>
   </div>
   <div id="syncIn" hidden style="display:grid;gap:12px">
     <p style="margin:0">Signed in as <b id="syWho"></b></p>
@@ -1153,7 +1154,7 @@ $('#resetBtn').onclick=()=>{const snap=snapshot();S={projects:[],tasks:[],rules:
 const SUPA_URL='https://pxkdtctrbfuvlfdiushs.supabase.co';
 const SUPA_KEY=window.PLANNER_SUPA_KEY||'sb_publishable_aDPPbsxUREiYd7jDySjTWQ_ch_dG99J';
 const AUTH_KEY='planner.auth',SYNC_KEY='planner.sync',syncOn=!!SUPA_KEY;
-let auth=null,sm=null,syncing=false,syncAgain=false,pushTimer=null,syncState='off',lastSynced=0,syStep='email';
+let auth=null,sm=null,syncing=false,syncAgain=false,pushTimer=null,syncState='off',lastSynced=0;
 try{auth=JSON.parse(localStorage.getItem(AUTH_KEY))}catch(e){}
 try{sm=JSON.parse(localStorage.getItem(SYNC_KEY))}catch(e){}
 if(!auth||typeof auth!=='object'||!auth.refresh_token||!auth.user)auth=null;
@@ -1245,30 +1246,35 @@ function fillSyncDlg(){
   const inn=!!auth;$('#syncOut').hidden=inn;$('#syncIn').hidden=!inn;
   if(inn){$('#syWho').textContent=auth.user.email;
     $('#syLast').textContent=syncState==='ok'?`Last synced at ${hm(lastSynced)}.`:syncState==='syncing'?'Syncing now…':syncState==='offline'?'You\u2019re offline. Changes are saved here and will sync when you\u2019re back online.':syncState==='error'?'The last sync didn\u2019t work. Try Sync now.':''}
-  else{$('#syCodeWrap').hidden=syStep!=='code';$('#syGo').textContent=syStep==='code'?'Sign in':'Send code';$('#syEmail').readOnly=syStep==='code'}
 }
-$('#syncBtn').onclick=()=>{if(!auth){syStep='email';$('#syMsg').textContent='';$('#syCode').value=''}fillSyncDlg();$('#syncDlg').showModal();if(!auth&&!touchy)$('#syEmail').focus()};
-$('#syRestart').onclick=()=>{syStep='email';$('#syMsg').textContent='';$('#syCode').value='';fillSyncDlg();$('#syEmail').focus()};
-$('#syncForm').onsubmit=async e=>{
-  e.preventDefault();if(auth)return;
-  const email=$('#syEmail').value.trim().toLowerCase(),msg=$('#syMsg'),go=$('#syGo');if(!email)return;
-  go.disabled=true;
+$('#syncBtn').onclick=()=>{if(!auth){$('#syMsg').textContent='';$('#syPass').value=''}fillSyncDlg();$('#syncDlg').showModal();if(!auth&&!touchy)$('#syEmail').focus()};
+async function signInWith(mode){
+  const email=$('#syEmail').value.trim().toLowerCase(),password=$('#syPass').value,msg=$('#syMsg');
+  if(!/^\S+@\S+\.\S+$/.test(email)){msg.textContent='Enter your email address.';return}
+  if(password.length<8){msg.textContent='Use a password of at least 8 characters.';return}
+  const btns=[$('#syGo'),$('#syCreate')];btns.forEach(x=>x.disabled=true);msg.textContent=mode==='create'?'Creating your account…':'Signing in…';
   try{
-    if(syStep==='email'){
-      await api('/auth/v1/otp',{method:'POST',body:JSON.stringify({email,create_user:true})},false);
-      syStep='code';msg.textContent=`Code sent to ${email}. It can take a minute, so check spam too.`;fillSyncDlg();$('#syCode').focus();
-    }else{
-      const token=$('#syCode').value.replace(/\D/g,'');if(token.length<6){msg.textContent='Enter the code from the email.';return}
-      let b=null,last=null;
-      for(const type of ['email','signup','magiclink']){try{b=await api('/auth/v1/verify',{method:'POST',body:JSON.stringify({type,email,token})},false);break}catch(err){last=err;if(!err.status||err.status>=500||err.status===429)break}}
-      if(!b)throw last;
-      setSession(b);sm={cursor:'',items:{}};saveSM();$('#syncDlg').close();
-      toast('Signed in. Syncing…');await sync();
-      if(syncState==='ok')toast('Synced. This device now matches your other devices.');
-    }
-  }catch(err){msg.textContent=!err||!err.status?'No connection. Check your internet and try again.':err.status===429?'Too many tries. Wait a minute, then try again.':syStep==='code'?'That code didn\u2019t work. Check it and try again, or send a new code.':'Couldn\u2019t send the code: '+err.message}
-  finally{go.disabled=false}
-};
+    let b;
+    if(mode==='create'){
+      b=await api('/auth/v1/signup',{method:'POST',body:JSON.stringify({email,password})},false);
+      if(!b||!b.access_token){msg.textContent='Account created, but Supabase wants the email confirmed first. In Supabase, turn off "Confirm email" (Authentication, Sign In / Providers, Email), then choose Sign in.';return}
+    }else b=await api('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password})},false);
+    setSession(b);sm={cursor:'',items:{}};saveSM();$('#syPass').value='';$('#syncDlg').close();
+    toast('Signed in. Syncing…');await sync();
+    if(syncState==='ok')toast('Synced. This device now matches your other devices.');
+  }catch(err){
+    const m=(err&&err.message||'').toLowerCase();
+    msg.textContent=!err||!err.status?'No connection. Check your internet and try again.'
+      :err.status===429?'Too many tries. Wait a minute, then try again.'
+      :m.includes('already')?'That email already has an account. Choose Sign in instead.'
+      :m.includes('not confirmed')?'Supabase wants this email confirmed first. Turn off "Confirm email" in Supabase (Authentication, Sign In / Providers, Email), then try again.'
+      :m.includes('signups not allowed')||m.includes('signup')&&m.includes('disabled')?'New accounts are switched off in Supabase. Choose Sign in with your existing account.'
+      :m.includes('invalid')?'Email or password is wrong. First time on any device? Choose Create account.'
+      :'Couldn\u2019t sign in: '+err.message;
+  }finally{btns.forEach(x=>x.disabled=false)}
+}
+$('#syncForm').onsubmit=e=>{e.preventDefault();if(!auth)signInWith('signin')};
+$('#syCreate').onclick=()=>signInWith('create');
 $('#syNow').onclick=()=>sync();
 $('#sySignOut').onclick=()=>{const tok=auth&&auth.access_token;if(tok)fetch(SUPA_URL+'/auth/v1/logout',{method:'POST',headers:{apikey:SUPA_KEY,Authorization:'Bearer '+tok}}).catch(()=>{});signOutLocal(false);$('#syncDlg').close();toast('Signed out. Your tasks stay on this device.')};
 setSync(auth?'syncing':'off');
