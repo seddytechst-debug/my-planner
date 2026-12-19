@@ -20,7 +20,13 @@ A fast, no-install planner for projects, today, tomorrow, the week and the month
 - **Quick add**: type `Call supplier tomorrow 3pm #Website !high` and it sets the date, time, project and priority. Add `every day`, `weekdays`, `every mon and thu`, `every 2 weeks` or `monthly` to make it repeat.
 
 ## Your data
-Tasks are stored only in the browser on each device (localStorage). They are never uploaded, and they don't sync between your phone and your computer. Use **Download backup** and **Restore backup** to move them. Note that if you delete the home-screen icon on iPhone, its saved data is deleted with it, so back up first.
+Tasks are saved in the browser on each device (localStorage), so the planner works offline.
+
+**Sync (optional):** tap **Sync off** next to the greeting and sign in with your email and the 6-digit code you're sent. Do the same on each device and they all show the same tasks. Data is stored in your own Supabase project, and each account can only read its own rows. For each task, the most recent change wins. Edits made offline sync when you're back online. Signing out keeps the tasks on that device.
+
+Setup, once: run `supabase-setup.sql` in the Supabase SQL Editor, and add `{{ .Token }}` to the **Magic link or OTP** and **Confirm sign up** email templates.
+
+**Download backup** and **Restore backup** still work. If you delete the home-screen icon on iPhone, the data saved on that phone goes with it, so sync or back up first.
 
 ## Files
 | File | Purpose |
@@ -28,3 +34,4 @@ Tasks are stored only in the browser on each device (localStorage). They are nev
 | `index.html` | The whole app |
 | `manifest.json`, `*.png` | Home-screen name and icons |
 | `sw.js` | Lets it open offline |
+| `supabase-setup.sql` | One-time database setup for sync |

@@ -249,6 +249,20 @@ textarea.f{height:76px;padding:10px 12px;resize:vertical}
 footer{color:var(--mute);font-size:13px;padding:18px 0 calc(40px + env(safe-area-inset-bottom,0px));display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .view{display:none}.view.on{display:block}
 
+/* sync */
+.hello-row{display:flex;align-items:center;gap:12px}
+.syncpill{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 13px;border-radius:99px;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.1);color:#fff;font-size:13px;font-weight:600;white-space:nowrap}
+.syncpill:hover{background:rgba(255,255,255,.18)}
+.syncpill i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.55)}
+.syncpill[data-st=ok] i{background:#38d9a9}
+.syncpill[data-st=syncing] i{background:#ffd43b;animation:blink 1s infinite}
+.syncpill[data-st=error] i,.syncpill[data-st=signin] i{background:var(--tang)}
+.syncpill[data-st=offline] i{background:#adb5bd}
+@keyframes blink{50%{opacity:.3}}
+.sy-msg{margin:0;font-size:14px;color:var(--mute)}
+.sy-msg:empty{display:none}
+.muted{color:var(--mute);margin:0}
+.linkbtn{background:none;border:0;padding:0;color:var(--cobalt);font-weight:600;font-size:14px;text-decoration:underline;justify-self:start}
 /* postpone tracker */
 .slip{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;color:var(--mute)}
 .slip svg{width:11px;height:11px}
@@ -325,7 +339,7 @@ footer{color:var(--mute);font-size:13px;padding:18px 0 calc(40px + env(safe-area
 <header class="top">
   <div class="wrap hero">
     <div>
-      <h1 id="hello">Your planner</h1>
+      <div class="hello-row"><h1 id="hello">Your planner</h1><button type="button" class="syncpill" id="syncBtn" hidden><i></i><span>Sync off</span></button></div>
       <p class="dateline" id="todayline"></p>
       <form class="qa" id="qa" autocomplete="off">
         <input id="qaInput" maxlength="160" aria-label="Quick add a task" placeholder="Add a task, e.g. Gym every mon and thu 7am">
@@ -489,6 +503,23 @@ footer{color:var(--mute);font-size:13px;padding:18px 0 calc(40px + env(safe-area
   <div class="row"><button type="button" class="btn danger" id="pfDel">Delete</button><span class="sp"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn pri" type="submit">Save</button></div>
 </form></dialog>
 
+<dialog id="syncDlg"><form method="dialog" id="syncForm">
+  <h2>Sync your devices</h2>
+  <div id="syncOut" style="display:grid;gap:12px">
+    <p class="muted">Sign in with the same email on your phone and your laptop. Both will then show the same tasks, and changes sync within seconds.</p>
+    <label>Email<input class="f" type="email" id="syEmail" autocomplete="email" required></label>
+    <div id="syCodeWrap" hidden style="display:grid;gap:8px"><label>Code from the email<input class="f" id="syCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6-digit code"></label><button type="button" class="linkbtn" id="syRestart">Send a new code or use another email</button></div>
+    <p class="sy-msg" id="syMsg" role="status"></p>
+    <div class="row"><span class="sp"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn pri" id="syGo" type="submit">Send code</button></div>
+  </div>
+  <div id="syncIn" hidden style="display:grid;gap:12px">
+    <p style="margin:0">Signed in as <b id="syWho"></b></p>
+    <p class="muted" id="syLast"></p>
+    <p class="muted" style="font-size:14px">Sign in with the same email on your other devices. Tasks still work offline and sync when you're back online.</p>
+    <div class="row"><button type="button" class="btn danger" id="sySignOut">Sign out</button><span class="sp"></span><button type="button" class="btn" data-close>Close</button><button type="button" class="btn pri" id="syNow">Sync now</button></div>
+  </div>
+</form></dialog>
+
 <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastUndo">Undo</button></div>
 
 <script>
@@ -606,8 +637,9 @@ function normalize(d){
 }
 try{S=normalize(JSON.parse(localStorage.getItem(KEY)))}catch(e){S=null}
 if(!S)S=sample();
-let canSave=true;
-function save(){undoFn=null;const u=document.getElementById('toastUndo');if(u)u.style.display='none';if(!canSave)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){canSave=false;const w=document.getElementById('saveWarn');if(w)w.hidden=false}}
+let canSave=true,onSaved=()=>{};
+function writeLocal(){if(!canSave)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){canSave=false;const w=document.getElementById('saveWarn');if(w)w.hidden=false}}
+function save(){undoFn=null;const u=document.getElementById('toastUndo');if(u)u.style.display='none';writeLocal();onSaved()}
 
 let refocus=null,view='today',weekOff=0,calMonth=new Date(today().getFullYear(),today().getMonth(),1),calSel=key(today());
 const proj=id=>S.projects.find(p=>p.id===id);
@@ -1113,7 +1145,138 @@ $('#dlBtn').onclick=async()=>{const name=`planner-backup-${key(today())}.json`;
   catch(e){toast('Download was blocked here. Use Back up (copy) instead.')}};
 $('#importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=normalize(JSON.parse(await f.text()));if(!d)throw 0;
   const snap=snapshot();S={...d,sample:false};save();render();toast('Backup restored',restoreTo(snap))}catch(err){toast('That file is not a planner backup')}e.target.value=''};
-$('#resetBtn').onclick=()=>{const snap=snapshot();S={projects:[],tasks:[],rules:[],goals:[],goalsWeek:'',reviews:{},nextGoals:null,sample:false};save();render();toast('Cleared everything. Start fresh!',restoreTo(snap))};
+$('#resetBtn').onclick=()=>{const snap=snapshot();S={projects:[],tasks:[],rules:[],goals:[],goalsWeek:'',reviews:{},nextGoals:null,sample:false};save();render();toast(auth?'Cleared everything, on all your synced devices.':'Cleared everything. Start fresh!',restoreTo(snap))};
+
+/* ---------- sync between devices (Supabase) ----------
+   Each project, task, repeat rule and one 'meta' record (focus goals, reviews) is a row.
+   Every local change gets a revision (time of the change); for each row the newest revision wins. */
+const SUPA_URL='https://pxkdtctrbfuvlfdiushs.supabase.co';
+const SUPA_KEY=window.PLANNER_SUPA_KEY||'sb_publishable_aDPPbsxUREiYd7jDySjTWQ_ch_dG99J';
+const AUTH_KEY='planner.auth',SYNC_KEY='planner.sync',syncOn=!!SUPA_KEY;
+let auth=null,sm=null,syncing=false,syncAgain=false,pushTimer=null,syncState='off',lastSynced=0,syStep='email';
+try{auth=JSON.parse(localStorage.getItem(AUTH_KEY))}catch(e){}
+try{sm=JSON.parse(localStorage.getItem(SYNC_KEY))}catch(e){}
+if(!auth||typeof auth!=='object'||!auth.refresh_token||!auth.user)auth=null;
+if(!sm||typeof sm!=='object'||!sm.items||typeof sm.items!=='object')sm={cursor:'',items:{}};
+const saveAuth=()=>{try{auth?localStorage.setItem(AUTH_KEY,JSON.stringify(auth)):localStorage.removeItem(AUTH_KEY)}catch(e){}};
+const saveSM=()=>{try{localStorage.setItem(SYNC_KEY,JSON.stringify(sm))}catch(e){}};
+function h53(str){let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<str.length;i++){const c=str.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return(4294967296*(2097151&h2)+(h1>>>0)).toString(36)}
+function syncItems(){const m=new Map();S.projects.forEach(x=>m.set('project|'+x.id,x));S.tasks.forEach(x=>m.set('task|'+x.id,x));S.rules.forEach(x=>m.set('rule|'+x.id,x));m.set('meta|main',{goals:S.goals,goalsWeek:S.goalsWeek,reviews:S.reviews,nextGoals:S.nextGoals});return m}
+function markDirty(){
+  if(!auth||S.sample)return false;
+  const now=Date.now(),cur=syncItems();let any=false;
+  for(const [k,v] of cur){const h=h53(JSON.stringify(v)),e=sm.items[k];if(!e||e.del||e.h!==h){sm.items[k]={h,rev:Math.max(now,((e&&e.rev)||0)+1),dirty:true};any=true}}
+  for(const k in sm.items){const e=sm.items[k];if(!cur.has(k)&&!e.del){sm.items[k]={h:'',rev:Math.max(now,(e.rev||0)+1),dirty:true,del:true};any=true}}
+  if(any)saveSM();return any;
+}
+onSaved=()=>{if(syncOn&&auth&&markDirty()){clearTimeout(pushTimer);pushTimer=setTimeout(sync,1200)}};
+async function api(path,opts={},authed=true){
+  const headers={apikey:SUPA_KEY,'Content-Type':'application/json',...(opts.headers||{})};
+  if(authed)headers.Authorization='Bearer '+auth.access_token;
+  const r=await fetch(SUPA_URL+path,{...opts,headers});
+  const txt=await r.text();let body=null;try{body=txt?JSON.parse(txt):null}catch(e){body=txt}
+  if(!r.ok){const err=new Error((body&&(body.msg||body.message||body.error_description||body.error))||('HTTP '+r.status));err.status=r.status;throw err}
+  return body;
+}
+function setSession(b){auth={access_token:b.access_token,refresh_token:b.refresh_token,expires_at:Date.now()+(b.expires_in||3600)*1000,user:{id:(b.user&&b.user.id)||(auth&&auth.user.id),email:(b.user&&b.user.email)||(auth&&auth.user.email)||''}};saveAuth()}
+function signOutLocal(expired){auth=null;saveAuth();sm={cursor:'',items:{}};saveSM();setSync(expired?'signin':'off')}
+async function ensureToken(){
+  if(Date.now()<auth.expires_at-60000)return;
+  try{setSession(await api('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:auth.refresh_token})},false))}
+  catch(e){if(e.status===400||e.status===401||e.status===403)signOutLocal(true);throw e}
+}
+const isoMs=s=>{const m=/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?/.exec(s||'');return m?Date.parse(m[1]+(m[2]?m[2].slice(0,4):'')+'Z'):NaN};
+const ARR={task:'tasks',rule:'rules',project:'projects'};
+function applyRow(row,first){
+  const k=row.kind+'|'+row.id,e=sm.items[k],rev=+row.rev||0;
+  if(e&&e.rev>=rev&&!(first&&row.kind==='meta'&&e.dirty))return false;
+  if(row.kind==='meta'){
+    if(row.deleted||!row.data)return false;
+    const n=normalize({tasks:[],...row.data});S.goals=n.goals;S.goalsWeek=n.goalsWeek;S.reviews=n.reviews;S.nextGoals=n.nextGoals;
+  }else{
+    const arr=ARR[row.kind];if(!arr)return false;
+    const i=S[arr].findIndex(x=>x.id===row.id);
+    if(row.deleted||!row.data){if(i>=0)S[arr].splice(i,1)}
+    else{const n=normalize({tasks:[],[arr]:[row.data]}),item=n&&n[arr][0];if(!item)return false;item.id=row.id;if(i>=0)S[arr][i]=item;else S[arr].push(item)}
+  }
+  sm.items[k]={h:'',rev,dirty:false,del:!!row.deleted};return true;
+}
+async function sync(){
+  if(!syncOn||!auth)return;
+  if(syncing){syncAgain=true;return}
+  syncing=true;setSync('syncing');
+  try{
+    await ensureToken();
+    const first=!sm.cursor;
+    if(first&&S.sample){S={projects:[],tasks:[],rules:[],goals:[],goalsWeek:'',reviews:{},nextGoals:null,sample:false};writeLocal()}
+    markDirty();
+    // 1. pull what changed on other devices
+    const sinceMs=isoMs(sm.cursor),since=isNaN(sinceMs)?'':new Date(sinceMs-10000).toISOString();
+    let rows=[];
+    for(let off=0;;off+=1000){
+      const page=await api(`/rest/v1/planner_items?select=kind,id,data,deleted,rev,updated_at&order=updated_at.asc,kind.asc,id.asc&limit=1000&offset=${off}${since?'&updated_at=gt.'+encodeURIComponent(since):''}`);
+      rows=rows.concat(page||[]);if(!page||page.length<1000)break;
+    }
+    let maxU=sm.cursor;const applied=[];
+    for(const r of rows){if(applyRow(r,first))applied.push(r.kind+'|'+r.id);if(!maxU||isoMs(r.updated_at)>isoMs(maxU))maxU=r.updated_at}
+    if(applied.length){const cur=syncItems();for(const k of applied){const v=cur.get(k);if(v&&sm.items[k])sm.items[k].h=h53(JSON.stringify(v))}writeLocal()}
+    // 2. push this device's changes
+    const cur=syncItems(),batch=[];
+    for(const k in sm.items){const e=sm.items[k];if(!e.dirty)continue;const i=k.indexOf('|'),kind=k.slice(0,i),id=k.slice(i+1),v=cur.get(k),del=!!e.del||!v;
+      batch.push({user_id:auth.user.id,kind,id,data:del?null:v,deleted:del,rev:e.rev})}
+    for(let i=0;i<batch.length;i+=400)await api('/rest/v1/planner_items?on_conflict=user_id,kind,id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(batch.slice(i,i+400))});
+    for(const b of batch){const e=sm.items[b.kind+'|'+b.id];if(e&&e.rev===b.rev)e.dirty=false}
+    sm.cursor=maxU||sm.cursor||'1970-01-01T00:00:00';saveSM();
+    lastSynced=Date.now();setSync('ok');
+    if(applied.length)render();
+  }catch(e){if(!(e instanceof TypeError&&/fetch|network|load/i.test(e.message)))console.warn('sync failed',e);setSync(!auth?'signin':e.status?'error':(e instanceof TypeError&&/fetch|network|load/i.test(e.message))?'offline':'error',e.message)}
+  finally{syncing=false;if(syncAgain){syncAgain=false;setTimeout(sync,300)}}
+}
+const hm=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+function setSync(st,msg){
+  syncState=st;const b=$('#syncBtn');b.hidden=!syncOn;if(!syncOn)return;
+  const txt={off:'Sync off',signin:'Sign in to sync',syncing:'Syncing',ok:'Synced',offline:'Offline',error:'Sync problem'}[st];
+  b.dataset.st=st;b.querySelector('span').textContent=txt;
+  b.title=st==='ok'?`Synced at ${hm(lastSynced)}`:st==='error'?`Sync problem: ${msg||''}`:txt;
+  b.setAttribute('aria-label',b.title);
+  if($('#syncDlg').open)fillSyncDlg();
+}
+function fillSyncDlg(){
+  const inn=!!auth;$('#syncOut').hidden=inn;$('#syncIn').hidden=!inn;
+  if(inn){$('#syWho').textContent=auth.user.email;
+    $('#syLast').textContent=syncState==='ok'?`Last synced at ${hm(lastSynced)}.`:syncState==='syncing'?'Syncing now…':syncState==='offline'?'You\u2019re offline. Changes are saved here and will sync when you\u2019re back online.':syncState==='error'?'The last sync didn\u2019t work. Try Sync now.':''}
+  else{$('#syCodeWrap').hidden=syStep!=='code';$('#syGo').textContent=syStep==='code'?'Sign in':'Send code';$('#syEmail').readOnly=syStep==='code'}
+}
+$('#syncBtn').onclick=()=>{if(!auth){syStep='email';$('#syMsg').textContent='';$('#syCode').value=''}fillSyncDlg();$('#syncDlg').showModal();if(!auth&&!touchy)$('#syEmail').focus()};
+$('#syRestart').onclick=()=>{syStep='email';$('#syMsg').textContent='';$('#syCode').value='';fillSyncDlg();$('#syEmail').focus()};
+$('#syncForm').onsubmit=async e=>{
+  e.preventDefault();if(auth)return;
+  const email=$('#syEmail').value.trim().toLowerCase(),msg=$('#syMsg'),go=$('#syGo');if(!email)return;
+  go.disabled=true;
+  try{
+    if(syStep==='email'){
+      await api('/auth/v1/otp',{method:'POST',body:JSON.stringify({email,create_user:true})},false);
+      syStep='code';msg.textContent=`Code sent to ${email}. It can take a minute, so check spam too.`;fillSyncDlg();$('#syCode').focus();
+    }else{
+      const token=$('#syCode').value.replace(/\D/g,'');if(token.length<6){msg.textContent='Enter the code from the email.';return}
+      let b=null,last=null;
+      for(const type of ['email','signup','magiclink']){try{b=await api('/auth/v1/verify',{method:'POST',body:JSON.stringify({type,email,token})},false);break}catch(err){last=err;if(!err.status||err.status>=500||err.status===429)break}}
+      if(!b)throw last;
+      setSession(b);sm={cursor:'',items:{}};saveSM();$('#syncDlg').close();
+      toast('Signed in. Syncing…');await sync();
+      if(syncState==='ok')toast('Synced. This device now matches your other devices.');
+    }
+  }catch(err){msg.textContent=!err||!err.status?'No connection. Check your internet and try again.':err.status===429?'Too many tries. Wait a minute, then try again.':syStep==='code'?'That code didn\u2019t work. Check it and try again, or send a new code.':'Couldn\u2019t send the code: '+err.message}
+  finally{go.disabled=false}
+};
+$('#syNow').onclick=()=>sync();
+$('#sySignOut').onclick=()=>{const tok=auth&&auth.access_token;if(tok)fetch(SUPA_URL+'/auth/v1/logout',{method:'POST',headers:{apikey:SUPA_KEY,Authorization:'Bearer '+tok}}).catch(()=>{});signOutLocal(false);$('#syncDlg').close();toast('Signed out. Your tasks stay on this device.')};
+setSync(auth?'syncing':'off');
+if(auth)setTimeout(sync,0);
+setInterval(()=>{if(auth&&!document.hidden)sync()},60000);
+document.addEventListener('visibilitychange',()=>{if(auth&&!document.hidden)sync()});
+addEventListener('online',()=>{if(auth)sync()});
+addEventListener('pagehide',()=>{if(auth&&markDirty())sync()});
 
 let lastDay=key(today());
 setInterval(()=>{if(key(today())!==lastDay){lastDay=key(today());render()}},60000);
